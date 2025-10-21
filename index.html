@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cipher Web App</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f9;
+        }
+        .container {
+            max-width: 800px;
+            margin: auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .section {
+            margin-bottom: 20px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+        }
+        textarea, #keyText, #outputText {
+            width: 100%;
+            padding: 10px;
+            margin-top: 5px;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            box-sizing: border-box;
+            min-height: 100px;
+            resize: vertical;
+        }
+        #outputText {
+            background-color: #fffacd; /* Light yellow background */
+            min-height: 80px;
+            white-space: pre-wrap;
+        }
+        button {
+            padding: 10px 15px;
+            margin: 5px 5px 5px 0;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        .encrypt-btn { background-color: #4CAF50; color: white; }
+        .decrypt-btn { background-color: #ff9800; color: white; }
+        .reset-btn { background-color: #f44336; color: white; }
+        .copy-btn { background-color: #2196F3; color: white; }
+        .action-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .key-settings {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Cipher Web App</h1>
+
+    <div class="section">
+        <h2>Настройки</h2>
+        <div class="key-settings">
+            <label>Режим:
+                <select id="cipherMode" onchange="resetKeyOnModeChange()">
+                    <option value="EASY">EASY (CAPS ONLY)</option>
+                    <option value="ADVANCED">ADVANCED (All Chars)</option>
+                </select>
+            </label>
+            <label>Длина кода (2-5):
+                <input type="number" id="codeLength" value="3" min="2" max="5" style="width: 50px;" onchange="resetKeyOnLengthChange()">
+            </label>
+            <button class="reset-btn" onclick="resetKeyToDefault()">Сбросить Ключ (только для длины 3)</button>
+        </div>
+        
+        <p>Текущий Ключ:</p>
+        <textarea id="keyText" rows="6"></textarea>
+        <button class="copy-btn" onclick="copyKey()">Копировать Ключ</button>
+        <button class="copy-btn" onclick="pasteKey()">Вставить Ключ</button>
+    </div>
+
+    <div class="section">
+        <h2>Ввод / Вывод</h2>
+        <p>Введите текст для шифрования/расшифрования:</p>
+        <textarea id="inputText" placeholder="HELLO WORLD!"></textarea>
+
+        <div class="action-row">
+            <div style="display: flex; gap: 10px;">
+                <button class="encrypt-btn" onclick="processText(true)">ЗАШИФРОВАТЬ 🔒</button>
+                <button class="decrypt-btn" onclick="processText(false)">РАСШИФРОВАТЬ 🔓</button>
+            </div>
+            
+        </div>
+
+        <p>Результат:</p>
+        <div id="outputText">Результат...</div>
+    </div>
+
+</div>
+
+<script>
+    // -----------------------------------------------------------
+    // КОНСТАНТЫ И ДЕФОЛТНЫЕ КЛЮЧИ (JavaScript)
+    // -----------------------------------------------------------
+    const KEY_SEPARATOR = "\n";
+    const MAPPING_SEPARATOR = "=";
+    const SPACE_KEYWORD = "[SPACE]";
+
+    const EASY_KEY_PAIRS = [
+        "A=КЛТ", "B=АВГ", "C=ДЖ1", "D=ЕЖ2", "E=ЗИ3", "F=ЙК4", "G=ЛМ5", "H=НП6", "I=РТ7", "J=УФ8", "K=ХЦ9", "L=ЧШ0", "M=ЩЪЫ", "N=ЬЭЮ", "O=Я1А", "P=2ВБ", "Q=3ГВ", "R=4ДГ", "S=5ЕЖ", "T=6ЗИ", "U=7ЙК", "V=8ЛМ", "W=9НП", "X=0РТ", "Y=УФХ", "Z=ЦЧШ",
+        "А=17У", "Б=192", "В=2А9", "Г=БЛ1", "Д=ЦЫ2", "Е=ЯР3", "Ё=ЙЦ4", "Ж=ФВ5", "З=УК6", "И=Е7Н", "Й=Г8М", "К=ШЛ9", "Л=ЩО0", "М=ЗДХ", "Н=ЖЭФ", "О=ЛРЪ", "П=ОТЫ", "Р=РДВ", "С=ПМА", "Т=СИЧ", "У=ТЬС", "Ф=ЮБМ", "Х=ЕЩР", "Ц=ЦГН", "Ч=МШД", "Ш=ЯТВ", "Щ=ЩЗН", "Ъ=ХЮТ", "Ы=ЕЖЗ", "Ь=ДЯБ", "Э=ЭЧК", "Ю=ЮНМ", "Я=ЯЦФ",
+        `${SPACE_KEYWORD}=РУТ`,
+        "1=ОДН", "2=ДВА", "3=ТРИ", "4=ЧЕТ", "5=ПЯТ", "6=ШЕС", "7=СЕМ", "8=ВОС", "9=ДЕВ", "0=НОЛ",
+        "?=ВПР", ".=ТЧК", "!=ВСК", ",=ЗПТ", ":=ДВТ", ";=ТЧЗ", "-=ДФС", "'=АПС", "(=ЛСК", ")=ПСК", "&=АМП", "@=СОБ", "#=РШТ", "$=ДЛР", "%=ПРЦ", "*=ЗВЗ", "+=ПЛС"
+    ];
+
+    const ADVANCED_KEY_PAIRS = [
+        "A=КЛТ", "a=клТ", "B=АВГ", "b=авГ", "Z=ЦЧШ", "z=цчШ",
+        "А=17Н", "а=Р11", "Я=ЯЦТ", "я=ЯЦФ",
+        `${SPACE_KEYWORD}=РУТ`, "1=ОДН"
+    ];
+
+    // Установка дефолтного ключа при загрузке
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('keyText').value = EASY_KEY_PAIRS.join(KEY_SEPARATOR);
+    });
+
+    // -----------------------------------------------------------
+    // D. ЛОГИКА ШИФРОВАНИЯ (JavaScript)
+    // -----------------------------------------------------------
+
+    /**
+     * Парсит текст ключа в карты шифрования и дешифрования.
+     * @param {string} keyText - Введенный ключ.
+     * @param {number} codeLength - Ожидаемая длина кода.
+     * @returns {{encryptMap: Map<string, string>, decryptMap: Map<string, string>}} Карты.
+     */
+    function parseKeyText(keyText, codeLength) {
+        const encryptMap = new Map();
+        const decryptMap = new Map();
+
+        const components = keyText.split(KEY_SEPARATOR);
+
+        for (const component of components) {
+            const cleanedComponent = component.trim();
+            if (cleanedComponent.length === 0) continue;
+
+            const parts = cleanedComponent.split(MAPPING_SEPARATOR, 2);
+
+            if (parts.length === 2) {
+                let originalCharString = parts[0];
+                const code = parts[1].trim();
+                let charToUse;
+
+                if (originalCharString.toUpperCase() === SPACE_KEYWORD) {
+                    charToUse = ' ';
+                } else if (originalCharString.length === 1) {
+                    charToUse = originalCharString;
+                } else {
+                    continue; // Пропускаем некорректные символы
+                }
+
+                if (code.length !== codeLength) {
+                    continue; // Пропускаем некорректную длину кода
+                }
+
+                // Проверка на дубликаты кодов
+                if (decryptMap.has(code)) {
+                    continue;
+                }
+
+                encryptMap.set(charToUse, code);
+                decryptMap.set(code, charToUse);
+            }
+        }
+        return { encryptMap, decryptMap };
+    }
+
+
+    /**
+     * Шифрует текст.
+     */
+    function encrypt(text, codeLength, encryptMap, cipherMode) {
+        if (encryptMap.size === 0) {
+            return `❌ ERROR: Key is empty or contains codes of invalid length (${codeLength}). Update the key!`;
+        }
+
+        let encryptedText = "";
+        let effectiveText = cipherMode === 'EASY' ? text.toUpperCase() : text;
+
+        for (const char of effectiveText) {
+            if (char === ' ') {
+                if (encryptMap.has(' ')) {
+                    encryptedText += encryptMap.get(' ');
+                } else {
+                    return `❌ ERROR: Space character (' ') not found in the key. Check the key! (Use ${SPACE_KEYWORD}=CODE)`;
+                }
+            } else if (encryptMap.has(char)) {
+                encryptedText += encryptMap.get(char);
+            } else {
+                return `❌ ERROR: Character '${char}' not found in the key. Check the key! (${cipherMode === 'EASY' ? "Hint: Easy Mode uses CAPS only." : "Hint: Advanced Mode is case-sensitive."})`;
+            }
+        }
+        return encryptedText;
+    }
+
+    /**
+     * Расшифровывает текст.
+     */
+    function decrypt(encryptedText, codeLength, decryptMap) {
+        if (decryptMap.size === 0) {
+            return `❌ ERROR: Key is empty or contains codes of invalid length (${codeLength}). Update the key!`;
+        }
+        
+        if (encryptedText.length === 0 || encryptedText.length % codeLength !== 0) {
+            return `❌ ERROR: Text length (${encryptedText.length}) is not a multiple of ${codeLength}. Text is corrupted or key length is wrong.`;
+        }
+
+        let decryptedText = "";
+        for (let i = 0; i < encryptedText.length; i += codeLength) {
+            const codeString = encryptedText.substring(i, i + codeLength);
+            
+            if (decryptMap.has(codeString)) {
+                decryptedText += decryptMap.get(codeString);
+            } else {
+                return `❌ ERROR: Code '${codeString}' not found in the key. Text is corrupted or the key is wrong.`;
+            }
+        }
+        return decryptedText;
+    }
+
+    // -----------------------------------------------------------
+    // E. УПРАВЛЕНИЕ ИНТЕРФЕЙСОМ И НАСТРОЙКАМИ
+    // -----------------------------------------------------------
+
+    function processText(isEncrypting) {
+        const inputText = document.getElementById('inputText').value;
+        const keyText = document.getElementById('keyText').value;
+        const codeLength = parseInt(document.getElementById('codeLength').value);
+        const cipherMode = document.getElementById('cipherMode').value;
+        const outputElement = document.getElementById('outputText');
+
+        const { encryptMap, decryptMap } = parseKeyText(keyText, codeLength);
+
+        if (isEncrypting) {
+            outputElement.innerText = encrypt(inputText, codeLength, encryptMap, cipherMode);
+        } else {
+            outputElement.innerText = decrypt(inputText, codeLength, decryptMap);
+        }
+    }
+
+    function resetKeyOnLengthChange() {
+        const codeLength = parseInt(document.getElementById('codeLength').value);
+        if (codeLength !== 3) {
+            document.getElementById('keyText').value = "";
+            alert(`Внимание: Длина кода изменена на ${codeLength}. Ключ сброшен и требует обновления!`);
+        } else {
+            resetKeyToDefault();
+            alert("Длина кода возвращена к 3. Восстановлен стандартный ключ.");
+        }
+    }
+
+    function resetKeyOnModeChange() {
+        const codeLength = parseInt(document.getElementById('codeLength').value);
+        if (codeLength === 3) {
+            resetKeyToDefault();
+        } else {
+            document.getElementById('keyText').value = "";
+            alert(`Режим изменен. Так как длина кода не равна 3, ключ был очищен.`)
+        }
+    }
+
+    function resetKeyToDefault() {
+        const mode = document.getElementById('cipherMode').value;
+        const codeLength = parseInt(document.getElementById('codeLength').value);
+        
+        if (codeLength !== 3) {
+            alert("Сброс ключа возможен только при длине кода 3.");
+            return;
+        }
+
+        if (mode === 'EASY') {
+            document.getElementById('keyText').value = EASY_KEY_PAIRS.join(KEY_SEPARATOR);
+        } else {
+            document.getElementById('keyText').value = ADVANCED_KEY_PAIRS.join(KEY_SEPARATOR);
+        }
+        alert(`Стандартный ключ для режима ${mode} (длина 3) восстановлен.`);
+    }
+
+    // -----------------------------------------------------------
+    // F. ФУНКЦИИ БУФЕРА ОБМЕНА
+    // -----------------------------------------------------------
+    function copyKey() {
+        const keyText = document.getElementById('keyText');
+        keyText.select();
+        keyText.setSelectionRange(0, 99999); 
+        document.execCommand("copy"); // Устаревший, но работает в большинстве браузеров
+        
+        // Более современный метод
+        navigator.clipboard.writeText(keyText.value).then(() => {
+             alert('Ключ скопирован в буфер обмена!');
+        }).catch(err => {
+             alert('Ошибка копирования. Используйте старый метод или скопируйте вручную.');
+        });
+    }
+
+    async function pasteKey() {
+        try {
+            const text = await navigator.clipboard.readText();
+            document.getElementById('keyText').value = text;
+            alert('Ключ вставлен из буфера обмена!');
+        } catch (err) {
+            alert('Ошибка вставки. Убедитесь, что вы разрешили доступ к буферу обмена или вставьте вручную.');
+        }
+    }
+
+</script>
+</body>
+</html>
+
